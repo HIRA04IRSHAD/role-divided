@@ -28,7 +28,7 @@
   // ---------- Saved data ----------
   let roles = [];
   let activeName = null;
-  let fade = true;
+  let fade = false;
   let chatRoles = {}; // "chat:claude:<id>" -> role name
   const active = () => roles.find((r) => r.name === activeName) || null;
   // Old chats still carry the name a role had before it was renamed
@@ -37,7 +37,7 @@
   function load(all) {
     roles = all.roles || [];
     activeName = all.active || null;
-    fade = all.fade !== false;
+    fade = all.fade === true;
     chatRoles = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('chat:')).map(([k, v]) => [k, currentName(v)]));
   }
 
