@@ -1,6 +1,6 @@
 # Role Divided
 
-A browser extension for using AI in more than one role. Say whether you're studying, on a hobby or on a side project, and a short note tells the AI what that role needs, to help keep answers for one role from getting mixed up with another.
+A browser extension for using AI in more than one role. Pick the role you're in, such as study, a hobby or a side project, and a short note tells the AI what that role needs. That helps keep answers for one role from getting mixed up with another.
 
 It works on claude.ai, chatgpt.com and gemini.google.com, in Chrome, Edge and Brave.
 

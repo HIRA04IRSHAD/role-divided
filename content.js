@@ -100,14 +100,25 @@
     chrome.storage.local.set({ [key]: role });
   }
 
+  // The message with the note failed, and the site has put it back in the box
+  function forget(key) {
+    readChat = '';
+    delete chatRoles[key];
+    if (key) chrome.storage.local.remove(key);
+  }
+
   function latestRole(key) {
     const role = notesOnPage().at(-1)?.role;
-    return role && (isMine(role) || !chatRoles[key]) ? role : null;
+    const saved = roles.find((r) => r.name === chatRoles[key]);
+    if (saved?.aka?.includes(role)) return null; // an old name of the role it is saved as, even if a new role has that name
+    return role && (isMine(role) || !saved) ? role : null;
   }
 
   function chatRole() {
     const key = chatKey();
-    const sent = drafted && notesOnPage().find((n) => n.role === drafted.shown && n.at > drafted.at);
+    const waiting = NOTE_IN_CHAT.test(textOf(messageBox())); // still in the box, so not sent
+    const last = drafted && !waiting && notesOnPage().at(-1);
+    const sent = last && last.role === drafted.shown && last.at > drafted.at ? last : null;
     if (sent) {
       const { role } = drafted;
       if (role !== sent.role) meant.set(sent.text, role);
@@ -132,7 +143,7 @@
   // ---------- Editing the draft ----------
   // Works for plain boxes and rich editors alike. Positions count characters of the draft's text.
   const isPlain = (el) => el.value !== undefined;
-  const textOf = (el) => (isPlain(el) ? el.value : el.textContent) || '';
+  const textOf = (el) => el?.value ?? el?.textContent ?? '';
   const blank = (text) => !/[^\s\u200b]/.test(text); // some editors leave an invisible character behind
 
   let typing = false;
@@ -316,7 +327,11 @@
     const edited = found && !wrongRole && oneLine(note) !== oneLine(lastNote);
     if (roleChanged || wrongRole || blank(own)) settled = null;
     if (settled === address() || /^\s*(\/|@\S*$)/.test(own) || stillLoading()) return; // a / command or an @ menu
-    const chat = chatRole();
+    let chat = chatRole();
+    if (found && !wrongRole && chat === role?.name && notesOnPage().at(-1)?.role !== chat) {
+      forget(chatKey());
+      chat = chatRole();
+    }
     const wanted = !blank(own) && (edited || (role && (chat !== role.name || remindNext)));
     if (wanted && !found && !isPlain(el) && !noteLine(el)) {
       toast('Your role note will go in front of the first line you write outside the code.');
@@ -331,8 +346,11 @@
     else drafted = null;
   }
 
+  let editBox = null; // where you are editing an earlier message; what came after it may be gone afterwards
   let pending = 0;
   function checkSoon(e) {
+    const box = e.target.closest?.('textarea, [contenteditable="true"]');
+    if (e.type === 'input' && box && !messageBox()?.contains(box)) editBox = box;
     if (e.type.startsWith('composition')) composing = e.type === 'compositionstart';
     if (e.inputType?.startsWith('history')) undoing = true;
     if (typing) return;
@@ -342,6 +360,7 @@
   const running = new AbortController();
   const whileRunning = { capture: true, signal: running.signal };
   window.addEventListener('keydown', beforeKey, whileRunning);
+  window.addEventListener('click', (e) => { if (!messageBox()?.contains(e.target)) undoing = false; }, whileRunning); // Send, for one
   for (const name of ['paste', 'drop']) window.addEventListener(name, beforeInsert, whileRunning);
   for (const name of ['keyup', 'beforeinput', 'input', 'paste', 'drop', 'compositionstart', 'compositionend']) window.addEventListener(name, checkSoon, whileRunning);
 
@@ -423,7 +442,9 @@
       closeMenu();
       toast(`Your ${activeName} note will be in your next message.`);
       messageBox()?.focus({ preventScroll: true });
-      checkDraft(true);
+      undoing = false;
+      settled = null;
+      checkDraft();
     }));
     actions.push(button('Edit roles', () => { chrome.runtime.sendMessage('edit-roles'); closeMenu(); }));
     menu.replaceChildren(list, document.createElement('hr'), ...actions);
@@ -506,6 +527,10 @@
     pill.querySelector('.name').textContent = role ? role.name : roles.length ? 'No role' : 'Add a role';
     pill.querySelector('.dot').style.background = role ? role.color : '';
 
+    if (editBox && !shown(editBox)) {
+      editBox = null;
+      readChat = '';
+    }
     readRole();
     showSwitch(chatRole());
     if (drafted && Date.now() - drafted.at > 15000) drafted = null; // deleted, or sent without it

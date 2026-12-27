@@ -54,6 +54,13 @@ function edit(name) {
 }
 const mayLeave = () => !unsaved() || confirm('Leave this role without saving your changes?');
 
+// The chats of a renamed role move along with it, so that a new role can use the old name
+async function relabel(from, to) {
+  if (from === to) return {};
+  const all = await store.get(null);
+  return Object.fromEntries(Object.keys(all).filter((k) => k.startsWith('chat:') && all[k] === from).map((k) => [k, to]));
+}
+
 // Shows a change only once the browser has really saved it
 async function save(changes) {
   try {
@@ -79,7 +86,7 @@ $('form').onsubmit = async (e) => {
   if (old && !sameText(old, editing) && !confirm(`Your ${old.name} role was changed in another window. Replace that version with this one?`)) return;
   role.color = old ? old.color : nextColor(roles);
   role.aka = old ? formerNames(old.aka || [], old.name).filter((n) => n !== role.name) : [];
-  const changes = { roles: old ? roles.map((r) => (r === old ? role : r)) : [...roles, role] };
+  const changes = { roles: old ? roles.map((r) => (r === old ? role : r)) : [...roles, role], ...(old && await relabel(old.name, role.name)) };
   if (!roles.length || (old && active === old.name)) changes.active = role.name;
   if (!await save(changes)) return;
   edit(role.name);
@@ -160,16 +167,18 @@ $('file').onchange = async () => {
   const replace = changed.length > 0 && confirm(`The file has a different version of: ${names}. Replace yours with the file's version?`);
 
   const next = [...roles];
+  const labels = {};
   let nowActive = roles.length ? active : added[0].name;
   for (const [role, mine] of replace ? changed : []) {
     const aka = formerNames(mine.aka || [], role.aka, mine.name).filter((n) => n !== role.name);
     next[next.indexOf(mine)] = { ...role, color: mine.color, aka };
     if (active === mine.name) nowActive = role.name;
+    Object.assign(labels, await relabel(mine.name, role.name));
   }
   for (const role of added) next.push({ ...role, color: COLORS.includes(role.color) ? role.color : nextColor(next) });
 
   const typed = unsaved(); // keep what you are still writing in the form
-  if (!await save({ roles: next, active: nowActive })) return;
+  if (!await save({ roles: next, active: nowActive, ...labels })) return;
   if (typed) drawList();
   else edit((saved() || roles.find((r) => r.name === active) || roles[0]).name);
   status([
