@@ -3,7 +3,7 @@
 // and that would send the message.
 // It says "my role" because an AI could take a bare "role" as one it should play itself.
 const NOTE_START = '[My role right now: ';
-const NOTE_IN_CHAT = /\[My role right now: ([^\]]+)\] Fit your answers to this role/g;
+const NOTE_IN_CHAT = /\[My role right now: ([^\]]+)\](?: Fit your answers to this role|[^]*?\[End of note\])/;
 const NOTE_IN_DRAFT = /\[My role right now: ([^\]]+)\][^]*?\[End of note\]\s?/;
 
 const oneLine = (s) => (s || '').replace(/\s+/g, ' ').trim();

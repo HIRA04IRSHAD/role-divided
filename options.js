@@ -5,14 +5,16 @@ const store = chrome.storage.local;
 
 let roles = [];
 let active = null;
-let editing = null; // name of the role in the form, or null for a new one
+let editing = null; // the role in the form, as it was when you opened it, or null for a new one
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const nextColor = (list) => COLORS.find((c) => !list.some((r) => r.color === c)) || COLORS[list.length % COLORS.length];
 const formerNames = (...lists) => [...new Set(lists.flat())];
 const formRole = () => ({ name: cleanName($('name').value), about: $('about').value.trim(), style: $('style').value.trim() });
 const sameText = (a, b) => ['name', 'about', 'style'].every((f) => (a[f] || '') === (b[f] || ''));
-const unsaved = () => !sameText(formRole(), roles.find((r) => r.name === editing) || {});
+const unsaved = () => !sameText(formRole(), editing || {});
+// The role in the form as it is saved now. Another window may have changed, renamed or deleted it.
+const saved = () => editing && (roles.find((r) => r.name === editing.name) || roles.find((r) => r.aka?.includes(editing.name)));
 
 function status(text, bad) {
   $('status').textContent = text;
@@ -28,10 +30,11 @@ function preview() {
 }
 function drawList() {
   const focused = $('list').contains(document.activeElement);
+  const open = saved();
   $('list').replaceChildren(...roles.map((role) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.setAttribute('aria-current', String(role.name === editing));
+    b.setAttribute('aria-current', String(role === open));
     const dot = document.createElement('span');
     dot.className = 'dot';
     dot.style.background = role.color;
@@ -42,10 +45,9 @@ function drawList() {
   if (focused) $('list').querySelector('[aria-current=true]')?.focus();
 }
 function edit(name) {
-  const role = roles.find((r) => r.name === name);
-  editing = role ? role.name : null;
-  for (const f of ['name', 'about', 'style']) $(f).value = role ? role[f] || '' : '';
-  $('remove').hidden = !role;
+  editing = roles.find((r) => r.name === name) || null;
+  for (const f of ['name', 'about', 'style']) $(f).value = editing?.[f] || '';
+  $('remove').hidden = !editing;
   status('');
   preview();
   drawList();
@@ -65,15 +67,16 @@ async function save(changes) {
   return true;
 }
 
-$('form').oninput = preview;
+$('form').oninput = () => { status(''); preview(); };
 $('add').onclick = () => { if (mayLeave()) { edit(null); $('name').focus(); } };
 
 $('form').onsubmit = async (e) => {
   e.preventDefault();
   const role = formRole();
+  const old = saved();
   if (!role.name) return status('Enter a name for this role.', true);
-  if (roles.some((r) => r.name !== editing && same(r.name, role.name))) return status(`You already have a role called ${role.name}. Use a different name.`, true);
-  const old = roles.find((r) => r.name === editing);
+  if (roles.some((r) => r !== old && same(r.name, role.name))) return status(`You already have a role called ${role.name}. Use a different name.`, true);
+  if (old && !sameText(old, editing) && !confirm(`Your ${old.name} role was changed in another window. Replace that version with this one?`)) return;
   role.color = old ? old.color : nextColor(roles);
   role.aka = old ? formerNames(old.aka || [], old.name).filter((n) => n !== role.name) : [];
   const changes = { roles: old ? roles.map((r) => (r === old ? role : r)) : [...roles, role] };
@@ -84,11 +87,13 @@ $('form').onsubmit = async (e) => {
 };
 
 $('remove').onclick = async () => {
-  if (!confirm(`Delete your ${editing} role? The chats you had in it stay where they are.`)) return;
-  const name = editing;
-  if (!await save({ roles: roles.filter((r) => r.name !== name), active: active === name ? null : active })) return;
+  const role = saved();
+  if (role) {
+    if (!confirm(`Delete your ${role.name} role? The chats you had in it stay where they are.`)) return;
+    if (!await save({ roles: roles.filter((r) => r.name !== role.name), active: active === role.name ? null : active })) return;
+  }
   edit(roles[0]?.name);
-  status(`Deleted ${name}.`);
+  status(role ? `Deleted ${role.name}.` : 'That role was already deleted.');
   if (!roles.length) $('name').focus();
 };
 
@@ -104,14 +109,20 @@ $('export').onclick = () => {
 
 // Reads the roles in an exported file, leaving out anything that isn't one
 function rolesIn(text) {
-  const words = (value) => (typeof value === 'string' ? value : '');
-  return JSON.parse(text).roles.map((raw) => ({
-    name: cleanName(words(raw?.name)).slice(0, 40).trim(),
-    about: words(raw?.about).trim().slice(0, MAX),
-    style: words(raw?.style).trim().slice(0, MAX),
+  let shortened = false;
+  const words = (value) => (typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '');
+  const fit = (value) => {
+    if (words(value).length > MAX) shortened = true;
+    return words(value).slice(0, MAX).trim();
+  };
+  const all = JSON.parse(text).roles.map((raw) => ({
+    name: cleanName(words(raw?.name)),
+    about: fit(raw?.about),
+    style: fit(raw?.style),
     color: raw?.color,
     aka: (Array.isArray(raw?.aka) ? raw.aka : []).map((n) => cleanName(words(n))).filter(Boolean),
-  })).filter((role, i, all) => role.name && all.findIndex((r) => same(r.name, role.name)) === i);
+  }));
+  return { incoming: all.filter((role, i) => role.name && all.findIndex((r) => same(r.name, role.name)) === i), shortened };
 }
 // Pairs each role in the file with yours. A role renamed on one device is still the same role.
 function matchRoles(incoming) {
@@ -133,8 +144,9 @@ $('file').onchange = async () => {
   $('file').value = '';
   if (!file) return;
   let incoming;
+  let shortened;
   try {
-    incoming = rolesIn(await file.text());
+    ({ incoming, shortened } = rolesIn(await file.text()));
   } catch {
     return status("That file couldn't be read. Choose one exported from Role Divided.", true);
   }
@@ -149,24 +161,22 @@ $('file').onchange = async () => {
 
   const next = [...roles];
   let nowActive = roles.length ? active : added[0].name;
-  let nowEditing = editing;
   for (const [role, mine] of replace ? changed : []) {
     const aka = formerNames(mine.aka || [], role.aka, mine.name).filter((n) => n !== role.name);
     next[next.indexOf(mine)] = { ...role, color: mine.color, aka };
     if (active === mine.name) nowActive = role.name;
-    if (editing === mine.name) nowEditing = role.name;
   }
   for (const role of added) next.push({ ...role, color: COLORS.includes(role.color) ? role.color : nextColor(next) });
 
-  const typing = unsaved(); // keep what you are still writing in the form
+  const typed = unsaved(); // keep what you are still writing in the form
   if (!await save({ roles: next, active: nowActive })) return;
-  editing = nowEditing;
-  if (typing) drawList();
-  else edit(editing || active || roles[0].name);
+  if (typed) drawList();
+  else edit((saved() || roles.find((r) => r.name === active) || roles[0]).name);
   status([
     added.length && `Added ${added.length}.`,
     replace && `Replaced ${changed.length}.`,
     changed.length && !replace && `Left as they were: ${names}.`,
+    shortened && `Text over ${MAX} characters was cut short.`,
   ].filter(Boolean).join(' '));
 };
 
@@ -177,10 +187,17 @@ store.get(null).then((all) => {
   active = all.active || null;
   $('fade').checked = all.fade === true;
   edit(active || roles[0]?.name);
+  document.querySelector('main').inert = false; // nothing can be typed or saved before your roles are here
 });
 
 // Keep up with changes made elsewhere while this page is open
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.active) active = changes.active.newValue || null;
-  if (changes.roles) { roles = changes.roles.newValue || []; drawList(); }
+  if (changes.fade) $('fade').checked = changes.fade.newValue === true;
+  if (!changes.roles) return;
+  const typed = unsaved();
+  roles = changes.roles.newValue || [];
+  const now = saved();
+  if (typed || !editing || (now && sameText(now, editing))) drawList();
+  else edit((now || roles[0])?.name); // you hadn't typed anything, so show the newer version
 });

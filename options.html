@@ -43,7 +43,7 @@
   footer { margin-top: 40px; color: var(--soft); font-size: 14px; }
   @media (max-width: 700px) { .cols { display: flex; flex-direction: column; } }
 </style>
-<main>
+<main inert>
   <header>
     <h1>Your roles</h1>
     <p>Add each role you use AI for, such as study, a hobby or a side project. Then pick a role at the bottom right of the chat page. As you start typing, a note about that role appears in front of your message. You can change or delete it before you send.</p>
@@ -61,7 +61,7 @@
         <textarea id="style" placeholder="Step by step with units and IS codes. Use site examples, not programming ones."></textarea></label>
       <div class="row"><button class="primary">Save</button><button id="remove" class="danger" type="button">Delete</button></div>
       <p id="status" role="status"></p>
-      <details><summary>What the AI will see</summary><p id="preview"></p></details>
+      <details><summary>What the AI will see in a new chat</summary><p id="preview"></p></details>
     </form>
     <div class="more">
       <section>

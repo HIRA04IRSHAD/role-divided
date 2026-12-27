@@ -1,6 +1,6 @@
 # Role Divided
 
-A browser extension for using AI in more than one role. Say whether you're studying, on a hobby or on a side project, and a short note tells the AI what that role needs, so answers for one role don't get mixed up with another.
+A browser extension for using AI in more than one role. Say whether you're studying, on a hobby or on a side project, and a short note tells the AI what that role needs, to help keep answers for one role from getting mixed up with another.
 
 It works on claude.ai, chatgpt.com and gemini.google.com, in Chrome, Edge and Brave.
 
@@ -30,7 +30,7 @@ Click the extension's toolbar icon to edit your roles. There you can also export
 - **You send every message.** The extension only puts its note in the message box. It never presses Send. It looks through the open chat only to find its own notes, and does not save your messages or the AI's replies.
 - **There is no server.** Your browser saves your roles, and which role each chat is in (the chat's ID and the role's name). The note reaches the AI service as part of your message, under that service's rules, so leave out anything confidential.
 - **Saved memory is separate.** The note asks the AI to ignore memories from your other roles, but it can't switch them off. For a cleaner split, also give each role its own project. In ChatGPT, set the project's memory to project-only. In Claude, turn off **Use account memory** on the project's page.
-- **If a chat page has no role button,** the site has probably changed. The details to update are in the `SITES` block at the top of `content.js`.
+- **No role button on a chat page?** Reload the page. If that doesn't help, check on `chrome://extensions` that Role Divided and Developer mode are both on. If it is still missing, the site has probably changed, and the details to update are in the `SITES` block at the top of `content.js`.
 - **If a site won't load or shows a warning,** turn Role Divided off while you sort it out.
 
 Role Divided is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google. Claude, ChatGPT and Gemini are trademarks of their owners.
