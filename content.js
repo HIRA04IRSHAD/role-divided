@@ -4,19 +4,16 @@
     'claude.ai': {
       key: 'claude',
       composer: '[data-testid="chat-input"], div.ProseMirror[contenteditable="true"]',
-      send: 'button[data-testid="send-button"], button[aria-label="Send message" i]',
       chatId: /\/chat\/([\w-]{8,})/,
     },
     'chatgpt.com': {
       key: 'chatgpt',
       composer: '#prompt-textarea, #mobile-composer-prompt',
-      send: 'button[data-testid="send-button"], button[data-composer-submit]',
       chatId: /\/c\/([\w-]{8,})/,
     },
     'gemini.google.com': {
       key: 'gemini',
       composer: '.ql-editor[contenteditable="true"]',
-      send: 'button.send-button, button[aria-label="Send message" i]',
       chatId: /\/(?:app|gem\/[^/]+)\/([\w-]{8,})/,
     },
   };
@@ -42,10 +39,6 @@
   // ---------- Reading the page ----------
   const visible = (el) => el.getClientRects().length > 0;
   const composer = () => [...document.querySelectorAll(site.composer)].find(visible) || null;
-  const textOf = (el) => (el.value !== undefined ? el.value : el.textContent) || '';
-  const isStop = (b) => b.classList.contains('stop') || /stop/i.test(b.getAttribute('aria-label') || '');
-  const isOff = (b) => b.disabled || b.getAttribute('aria-disabled') === 'true';
-  const canSend = () => [...document.querySelectorAll(site.send)].some((b) => visible(b) && !isStop(b) && !isOff(b));
 
   const chatKey = () => {
     const m = location.pathname.match(site.chatId);
@@ -63,10 +56,8 @@
     let found = null;
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (!node.data.includes(NOTE_START)) continue;
-      if ((box && box.contains(node)) || node.parentElement?.closest('nav, a, script, style, textarea')) continue;
-      const match = [...node.data.matchAll(NOTE_RE)].pop();
-      if (!match) continue;
+      const match = node.data.includes(NOTE_START) && [...node.data.matchAll(NOTE_IN_CHAT)].pop();
+      if (!match || box?.contains(node) || node.parentElement?.closest('nav, a, script, style, textarea')) continue;
       let seen = firstSeenIn.get(node);
       if (!seen?.key || seen.text !== node.data) firstSeenIn.set(node, seen = { key, text: node.data });
       if (seen.key !== key) continue;
@@ -76,66 +67,90 @@
   }
   const chatRole = () => roleOnPage() || chatRoles[chatKey()] || null;
 
-  // ---------- Adding the note when a message is sent ----------
-  // The note goes in while your key press or click is still on its way to the site, so your own
-  // action is what sends the message. Nothing in this extension ever presses Send.
-  let remindNext = false;
-  let skipOnce = false; // the note couldn't be added, so the next try goes through without it
+  // ---------- The draft in the message box ----------
+  // Works for plain boxes and rich editors alike. Positions count characters of the draft's text.
+  const isPlain = (el) => el.value !== undefined;
+  const textOf = (el) => (isPlain(el) ? el.value : el.textContent) || '';
 
-  function insertAtStart(el, text) {
-    el.focus();
-    if (el.setSelectionRange) {
-      el.setSelectionRange(0, 0);
-      document.execCommand('insertText', false, text);
-      el.setSelectionRange(el.value.length, el.value.length);
-      return;
+  function pointAt(el, position) {
+    if (!position) return [el.firstElementChild || el, 0];
+    if (position >= textOf(el).length) return [el, el.childNodes.length];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let left = position;
+    while (walker.nextNode()) {
+      if (left <= walker.currentNode.length) return [walker.currentNode, left];
+      left -= walker.currentNode.length;
     }
+  }
+
+  function select(el, from, to) {
+    if (isPlain(el)) el.setSelectionRange(from, to);
+    else getSelection().setBaseAndExtent(...pointAt(el, from), ...pointAt(el, to));
+  }
+
+  function charsAfterCursor(el) {
+    if (isPlain(el)) return el.value.length - el.selectionEnd;
     const sel = getSelection();
-    sel.collapse(el.firstElementChild || el, 0);
-    document.execCommand('insertText', false, text);
-    sel.selectAllChildren(el);
-    sel.collapseToEnd();
+    if (!el.contains(sel.focusNode)) return 0;
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.setStart(sel.focusNode, sel.focusOffset);
+    return range.toString().length;
   }
 
-  const hasNote = (el) => textOf(el).includes(NOTE_START);
+  // Changes the draft the way typing does, so the site notices, and leaves the cursor where it was
+  function editDraft(el, from, to, text) {
+    const after = charsAfterCursor(el);
+    el.focus();
+    select(el, from, to);
+    document.execCommand(text ? 'insertText' : 'delete', false, text);
+    const cursor = textOf(el).length - after;
+    select(el, cursor, cursor);
+  }
 
-  function onSend(event, el) {
+  // ---------- Adding the note ----------
+  // The note goes into the box when you start typing, so you can read, change or delete it before
+  // you send. This extension never sends anything and does not react to Enter or the Send button.
+  let settled = false; // this draft has had its note; leave it alone, even if you deleted the note
+  let remindNext = false;
+  let composing = false; // an input method (Hindi, Japanese and so on) is still building a word
+
+  function checkDraft() {
+    const el = composer();
+    const text = el ? textOf(el) : '';
+    if (text.trim().length < 2) settled = false; // empty, or the first letter of a new draft
+    if (composing || settled || !text.trim()) return;
+    if (/^\s*(\/|@\S*$)/.test(text)) return; // a / command, or still choosing from an @ menu
     const role = active();
-    if (!role || hasNote(el)) return;
-    const previous = chatRole();
-    if (previous === role.name && !remindNext) return;
-    if (skipOnce) {
-      skipOnce = false;
-      return;
-    }
-    insertAtStart(el, buildNote(role, previous));
-    if (hasNote(el)) {
-      remindNext = false;
-      toastUntil = 0;
-      return;
-    }
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    skipOnce = true;
-    toast("Couldn't add your role note, so nothing was sent. Send again to go without it.");
+    const chat = chatRole();
+    if (!role || (chat === role.name && !remindNext)) return;
+    settled = true;
+    remindNext = false;
+    if (NOTE_IN_DRAFT.test(text)) return;
+    editDraft(el, 0, 0, buildNote(role, chat));
+    setTimeout(() => { // some editors take the text and then drop it again
+      const left = textOf(el);
+      if (left.trim() && !NOTE_IN_DRAFT.test(left)) toast("Couldn't add your role note here, so this message will go without it.");
+    }, 300);
   }
 
-  window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing) return;
+  // A role was picked or edited while a draft is open: bring the note in it up to date
+  function refreshDraft() {
     const el = composer();
-    if (!el || !el.contains(e.target)) return;
-    // Enter is choosing from a / or @ menu, not sending
-    if (el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-activedescendant')) return;
-    if (!textOf(el).trim() && !canSend()) return;
-    onSend(e, el);
-  }, true);
+    const note = el && textOf(el).match(NOTE_IN_DRAFT);
+    settled = false;
+    if (!note) return;
+    const role = active();
+    const chat = chatRole();
+    const reminder = currentName(note[1]) === role?.name; // a note asked for by hand stays
+    const wanted = role && (chat !== role.name || reminder) ? buildNote(role, chat) : '';
+    if (note[0] !== wanted) editDraft(el, note.index, note.index + note[0].length, wanted);
+  }
 
-  window.addEventListener('click', (e) => {
-    const button = e.target.closest?.(site.send);
-    if (!button || isStop(button) || isOff(button)) return;
-    const el = composer();
-    if (el) onSend(e, el);
-  }, true);
+  const inComposer = (node) => Boolean(composer()?.contains(node));
+  document.addEventListener('compositionstart', () => { composing = true; }, true);
+  document.addEventListener('compositionend', (e) => { composing = false; if (inComposer(e.target)) setTimeout(checkDraft); }, true);
+  document.addEventListener('input', (e) => { if (inComposer(e.target)) setTimeout(checkDraft); }, true);
 
   // ---------- The role switcher ----------
   const host = document.createElement('div');
@@ -208,8 +223,10 @@
     const actions = [];
     if (active()) actions.push(button('Remind the AI on next message', () => {
       remindNext = true;
+      settled = false;
       closeMenu();
-      toast(`Your next message will include your ${activeName} note.`);
+      toast(`Your ${activeName} note will be added to your next message.`);
+      checkDraft();
     }));
     actions.push(button('Edit roles', () => { chrome.runtime.sendMessage('edit-roles'); closeMenu(); }));
     actions.forEach((b) => b.setAttribute('role', 'menuitem'));
@@ -252,7 +269,7 @@
     }
     if (card.dataset.state === state && !card.hidden) return;
     card.dataset.state = state;
-    card.querySelector('p').textContent = `This chat is in your ${chat} role. If you send a message, the AI will be told you switched to ${role.name}.`;
+    card.querySelector('p').textContent = `This chat is in your ${chat} role. If you write here, the AI will be told you switched to ${role.name}.`;
     const buttons = [button(`Keep ${role.name}`, () => { dismissed = state; card.hidden = true; })];
     if (roles.some((r) => r.name === chat)) buttons.unshift(button(`Switch to ${chat}`, () => switchTo(chat)));
     card.querySelector('div').replaceChildren(...buttons);
@@ -287,9 +304,15 @@
     }
     showSwitch(onPage || chatRoles[key] || null);
     fadeOthers();
+    const box = composer();
+    if (box && (inComposer(document.activeElement) || !textOf(box).trim())) checkDraft(); // catches dictated text and sent drafts
   }
 
-  chrome.storage.onChanged.addListener(() => chrome.storage.local.get(null).then((all) => { load(all); tick(); }));
+  chrome.storage.onChanged.addListener((changes) => chrome.storage.local.get(null).then((all) => {
+    load(all);
+    if (changes.active || changes.roles) refreshDraft();
+    tick();
+  }));
   chrome.storage.local.get(null).then((all) => {
     load(all);
     tick();
