@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Role Divided",
+  "version": "0.2.0",
+  "description": "Tell Claude, ChatGPT and Gemini which of your roles you're in, so study, work and side projects each get answers that fit.",
+  "permissions": ["storage"],
+  "action": { "default_title": "Edit roles" },
+  "background": { "service_worker": "background.js" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "content_scripts": [
+    {
+      "matches": ["https://claude.ai/*", "https://chatgpt.com/*", "https://gemini.google.com/*"],
+      "js": ["note.js", "content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
