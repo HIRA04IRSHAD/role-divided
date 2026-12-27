@@ -1,5 +1,6 @@
-// The note placed in front of a message. Shared by the chat pages and the editor preview.
-// It stays on one line because chat boxes disagree about how to handle line breaks.
+// The note placed in front of a message. Shared by the chat pages and the preview on the roles page.
+// Keep it on one line: some editors act on an inserted line break as if you had pressed Enter,
+// and that would send the message.
 // It says "my role" because an AI could take a bare "role" as one it should play itself.
 const NOTE_START = '[My role right now: ';
 const NOTE_IN_CHAT = /\[My role right now: ([^\]]+)\] Fit your answers to this role/g;
