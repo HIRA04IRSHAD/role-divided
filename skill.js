@@ -1,30 +1,40 @@
 // Turns a role into a skill: a small file that AI apps load when you type its name.
 // It follows the open Agent Skills format (agentskills.io/specification), so one file suits them all.
 
-// "Civil student" -> "civil-student". The format allows only a-z, 0-9 and single hyphens.
-const skillWord = (name) => name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase()
-  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'role';
-
-// Two roles can come out the same, such as "C student" and "C++ student". The later one gets a number.
-function skillName(role, roles) {
-  const taken = [];
-  for (const r of roles) {
-    const word = skillWord(r.name);
-    let name = word;
-    for (let n = 2; taken.includes(name); n++) name = `${word}-${n}`;
-    if (r === role) return name;
-    taken.push(name);
-  }
+// "Civil student" -> "civil-student". The format allows only a-z, 0-9 and single hyphens, 64 at most,
+// and Claude refuses a skill with its own name or its maker's in it.
+function skillWord(name) {
+  const word = name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/anthropic|claude/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 50).replace(/-$/, '');
+  return /[a-z]/.test(word) ? word : `role-${word}`.replace(/-$/, ''); // nothing left, or only numbers
 }
 
-// Claude Code fills in $1 and runs !`...` when it loads a skill. What you wrote is only ever text.
-const plainText = (s) => s.replace(/\$(?=\d|ARGUMENTS)/g, '\\$').replace(/!(?=`)/g, '! ');
+// Gives each role a command of its own. Two can come out the same, such as "C student" and "C++ student",
+// so the later one gets a number. A role keeps its command until you rename it, so that a skill you have
+// already added to an app stays right.
+function withCommands(roles) {
+  const taken = roles.map((r) => r.skill);
+  return roles.map((role) => {
+    if (role.skill) return role;
+    const word = skillWord(role.name);
+    let skill = word;
+    for (let n = 2; taken.includes(skill); n++) skill = `${word}-${n}`;
+    taken.push(skill);
+    return { ...role, skill };
+  });
+}
+
+// When Claude Code loads a skill it fills in $1, runs !`...` and ```! ...```, and reads in the file @notes.md.
+// What you wrote about a role is only ever text.
+const plainText = (s) => s.replace(/\\*\$(?=\d|ARGUMENTS)/g, '\\$')
+  .replace(/`(?=!)/g, '` ').replace(/!(?=`)/g, '! ').replace(/(?<!\w)@(?=\S)/g, '@ ');
 
 // Uses only the two fields every app accepts. Some refuse a file with any others.
-function buildSkill(role, name) {
+function buildSkill(role) {
   const title = oneLine(role.name.replace(/[<>]/g, ' '));
+  const notText = /^(\d|(null|true|false|yes|no|on|off|y|n)$)/; // unless it is in quotes
   return `---
-name: ${name}
+name: ${notText.test(role.skill) ? JSON.stringify(role.skill) : role.skill}
 description: ${JSON.stringify(`Switches to my ${title} role. Use only when I ask for this role by name.`)}
 ---
 
@@ -37,9 +47,9 @@ ${plainText([
 }
 
 // The skill as the ZIP file the apps expect: a folder with the skill's name, and SKILL.md in it
-const skillZip = (role, name) => zip({
-  [`${name}/SKILL.md`]: buildSkill(role, name),
-  [`${name}/agents/openai.yaml`]: 'policy:\n  allow_implicit_invocation: false\n', // Codex: only when you ask for it
+const skillZip = (role) => zip({
+  [`${role.skill}/SKILL.md`]: buildSkill(role),
+  [`${role.skill}/agents/openai.yaml`]: 'policy:\n  allow_implicit_invocation: false\n', // Codex: only when you ask for it
 });
 
 const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {

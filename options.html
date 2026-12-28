@@ -70,13 +70,13 @@
         <p>This extension can't run inside apps, but they can load your role as a skill. Download it and add it to your app once. After that, type <code>/<span class="skill"></span></code> in the app to switch to this role.</p>
         <button id="get-skill" type="button">Download skill</button>
         <ul>
-          <li><b>Claude Code:</b> unzip it into <code>.claude/skills</code> in your home folder. You should then have <code>.claude/skills/<span class="skill"></span>/SKILL.md</code>.</li>
-          <li><b>Codex and the ChatGPT desktop app:</b> unzip it into <code>.agents/skills</code> in your home folder. In Codex, type <code>$<span class="skill"></span></code>. In ChatGPT, type <code>@<span class="skill"></span></code>.</li>
-          <li><b>Claude app:</b> open <a href="https://claude.ai/customize/skills/yours" target="_blank" rel="noreferrer">your skills on claude.ai</a>. Choose <b>Add</b>, then <b>Upload skill</b> or <b>Upload plugin</b>, and turn the skill on.</li>
+          <li><b>Claude Code:</b> ask it to unzip the file into <code>~/.claude/skills</code>, or do that yourself. You should then have <code>~/.claude/skills/<span class="skill"></span>/SKILL.md</code>.</li>
+          <li><b>Codex and the ChatGPT desktop app:</b> do the same with <code>~/.agents/skills</code>. In Codex, type <code>$<span class="skill"></span></code>. In ChatGPT, type <code>@<span class="skill"></span></code>.</li>
+          <li><b>Claude app:</b> open <a href="https://claude.ai/customize/skills/yours" target="_blank" rel="noreferrer">your skills on claude.ai</a>. Choose <b>Add</b>, then <b>Upload skill</b> or <b>Upload plugin</b>, and turn the skill on. It needs <b>Code execution and file creation</b>, under <b>Settings</b>, then <b>Capabilities</b>.</li>
           <li><b>Gemini app:</b> on gemini.google.com, open <b>Customize</b>, then <b>Skills</b>. Choose <b>Create</b>, then <b>Upload</b>.</li>
         </ul>
-        <p>Your home folder is <code>C:\Users\your-name</code> on Windows and <code>/Users/your-name</code> on a Mac. If the app doesn't know the command yet, restart it.</p>
-        <p>If you change this role later, download it again and replace the old one.</p>
+        <p>The <code>~</code> stands for your home folder, such as <code>C:\Users\your-name</code>. If it has no skills folder yet, make one. On a Mac, press Cmd+Shift+. in Finder to see folders that start with a dot.</p>
+        <p>If the app doesn't know the command yet, restart it. If you change this role later, download it again and replace the old one.</p>
       </details>
     </form>
     <div class="more">

@@ -32,7 +32,7 @@ The extension only runs on the websites above. In an app, use the role as a skil
 2. Open **Use this role in an app** and choose **Download skill**.
 3. Add the file to your app. The steps for each app are on the same page.
 
-From then on, type the role's name to switch to it:
+From then on, type the role's command to switch to it. The page shows the exact one, such as:
 
 | App | What to type |
 |---|---|
@@ -45,7 +45,6 @@ From then on, type the role's name to switch to it:
 - Your message shows only the command. What the AI reads is in the `SKILL.md` file you downloaded.
 - If the app doesn't know the command yet, restart it.
 - If you change a role, download it again and replace the old one.
-- In the Claude app, skills need **Code execution and file creation** turned on under **Settings > Capabilities**.
 - The ChatGPT phone app can't load these files. Make a project for each role there, and paste the text from **What the AI will see in a new chat** into its instructions.
 
 ## Good to know

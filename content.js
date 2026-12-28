@@ -539,10 +539,11 @@
     checkDraft(roleChanged);
   }
 
+  const noteNow = () => active() && buildNote(active());
   chrome.storage.onChanged.addListener(() => chrome.storage.local.get(null).then((all) => {
-    const before = JSON.stringify(active());
+    const before = noteNow();
     load(all);
-    tick(JSON.stringify(active()) !== before);
+    tick(noteNow() !== before);
   }));
   chrome.storage.local.get(null).then((all) => {
     load(all);
