@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Role Divided",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tell your AI chat which of your roles you're in, so study, hobbies and side projects each get answers that fit.",
   "minimum_chrome_version": "121",
   "permissions": ["storage"],

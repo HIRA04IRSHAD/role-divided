@@ -38,6 +38,10 @@
   details { border-top: 1px solid var(--line); padding-top: 14px; }
   summary { cursor: pointer; font-weight: 600; }
   #preview { color: var(--soft); overflow-wrap: anywhere; }
+  #app ul { padding-left: 20px; }
+  #app li { margin: 8px 0; }
+  code { font: .92em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  a { color: var(--accent); }
   #status { min-height: 24px; margin: 0; }
   #status.bad { color: var(--bad); }
   footer { margin-top: 40px; color: var(--soft); font-size: 14px; }
@@ -62,6 +66,18 @@
       <div class="row"><button class="primary">Save</button><button id="remove" class="danger" type="button">Delete</button></div>
       <p id="status" role="status"></p>
       <details><summary>What the AI will see in a new chat</summary><p id="preview"></p></details>
+      <details id="app"><summary>Use this role in an app</summary>
+        <p>This extension can't run inside apps, but they can load your role as a skill. Download it and add it to your app once. After that, type <code>/<span class="skill"></span></code> in the app to switch to this role.</p>
+        <button id="get-skill" type="button">Download skill</button>
+        <ul>
+          <li><b>Claude Code:</b> unzip it into <code>.claude/skills</code> in your home folder. You should then have <code>.claude/skills/<span class="skill"></span>/SKILL.md</code>.</li>
+          <li><b>Codex and the ChatGPT desktop app:</b> unzip it into <code>.agents/skills</code> in your home folder. In Codex, type <code>$<span class="skill"></span></code>. In ChatGPT, type <code>@<span class="skill"></span></code>.</li>
+          <li><b>Claude app:</b> open <a href="https://claude.ai/customize/skills/yours" target="_blank" rel="noreferrer">your skills on claude.ai</a>. Choose <b>Add</b>, then <b>Upload skill</b> or <b>Upload plugin</b>, and turn the skill on.</li>
+          <li><b>Gemini app:</b> on gemini.google.com, open <b>Customize</b>, then <b>Skills</b>. Choose <b>Create</b>, then <b>Upload</b>.</li>
+        </ul>
+        <p>Your home folder is <code>C:\Users\your-name</code> on Windows and <code>/Users/your-name</code> on a Mac. If the app doesn't know the command yet, restart it.</p>
+        <p>If you change this role later, download it again and replace the old one.</p>
+      </details>
     </form>
     <div class="more">
       <section>
@@ -76,5 +92,6 @@
   <footer>Role Divided is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI or Google.</footer>
 </main>
 <script src="note.js"></script>
+<script src="skill.js"></script>
 <script src="options.js"></script>
 </html>

@@ -15,6 +15,8 @@ const sameText = (a, b) => ['name', 'about', 'style'].every((f) => (a[f] || '') 
 const unsaved = () => !sameText(formRole(), editing || {});
 // The role in the form as it is saved now. Another window may have changed, renamed or deleted it.
 const saved = () => editing && (roles.find((r) => r.name === editing.name) || roles.find((r) => r.aka?.includes(editing.name)));
+// All your roles, with the one in the form replaced by this version of it
+const rolesWith = (role) => (saved() ? roles.map((r) => (r === saved() ? role : r)) : [...roles, role]);
 
 function status(text, bad) {
   $('status').textContent = text;
@@ -22,7 +24,9 @@ function status(text, bad) {
 }
 function preview() {
   const role = formRole();
-  $('preview').textContent = buildNote({ ...role, name: role.name || 'Role name' });
+  const named = { ...role, name: role.name || 'Role name' };
+  $('preview').textContent = buildNote(named);
+  for (const el of document.querySelectorAll('.skill')) el.textContent = skillName(named, rolesWith(named));
   for (const f of ['about', 'style']) {
     const over = role[f].length - MAX;
     $(f).setCustomValidity(over > 0 ? `Shorten this by ${over} ${over === 1 ? 'character' : 'characters'}. The limit is ${MAX}.` : '');
@@ -86,7 +90,7 @@ $('form').onsubmit = async (e) => {
   if (old && !sameText(old, editing) && !confirm(`Your ${old.name} role was changed in another window. Replace that version with this one?`)) return;
   role.color = old ? old.color : nextColor(roles);
   role.aka = old ? formerNames(old.aka || [], old.name).filter((n) => n !== role.name) : [];
-  const changes = { roles: old ? roles.map((r) => (r === old ? role : r)) : [...roles, role], ...(old && await relabel(old.name, role.name)) };
+  const changes = { roles: rolesWith(role), ...(old && await relabel(old.name, role.name)) };
   if (!roles.length || (old && active === old.name)) changes.active = role.name;
   if (!await save(changes)) return;
   edit(role.name);
@@ -106,12 +110,19 @@ $('remove').onclick = async () => {
 
 $('fade').onchange = () => store.set({ fade: $('fade').checked });
 
-$('export').onclick = () => {
+function download(name, type, content) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ roles }, null, 2)], { type: 'application/json' }));
-  a.download = 'role-divided-roles.json';
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('export').onclick = () => download('role-divided-roles.json', 'application/json', JSON.stringify({ roles }, null, 2));
+$('get-skill').onclick = () => {
+  const role = saved();
+  if (!role || unsaved()) return status('Save this role first, then download it.', true);
+  const name = skillName(role, roles);
+  download(`${name}-skill.zip`, 'application/zip', skillZip(role, name));
 };
 
 // Reads the roles in an exported file, leaving out anything that isn't one
