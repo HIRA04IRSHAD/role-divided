@@ -10,11 +10,17 @@ let editing = null; // the role in the form, as it was when you opened it, or nu
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const nextColor = (list) => COLORS.find((c) => !list.some((r) => r.color === c)) || COLORS[list.length % COLORS.length];
 const formerNames = (...lists) => [...new Set(lists.flat())];
-const formRole = () => ({ name: cleanName($('name').value), about: $('about').value.trim(), style: $('style').value.trim() });
+function formRole() {
+  const name = cleanName($('name').value);
+  const skill = saved()?.name === name ? saved().skill : undefined; // a new name gets a new command
+  return { name, about: $('about').value.trim(), style: $('style').value.trim(), skill };
+}
 const sameText = (a, b) => ['name', 'about', 'style'].every((f) => (a[f] || '') === (b[f] || ''));
 const unsaved = () => !sameText(formRole(), editing || {});
 // The role in the form as it is saved now. Another window may have changed, renamed or deleted it.
 const saved = () => editing && (roles.find((r) => r.name === editing.name) || roles.find((r) => r.aka?.includes(editing.name)));
+// All your roles, with the one in the form replaced by this version of it
+const rolesWith = (role) => (saved() ? roles.map((r) => (r === saved() ? role : r)) : [...roles, role]);
 
 function status(text, bad) {
   $('status').textContent = text;
@@ -22,7 +28,11 @@ function status(text, bad) {
 }
 function preview() {
   const role = formRole();
-  $('preview').textContent = buildNote({ ...role, name: role.name || 'Role name' });
+  const named = { ...role, name: role.name || 'Role name' };
+  $('preview').textContent = buildNote(named);
+  const all = rolesWith(named);
+  const { skill } = withCommands(all)[all.indexOf(named)];
+  for (const el of document.querySelectorAll('.skill')) el.textContent = skill;
   for (const f of ['about', 'style']) {
     const over = role[f].length - MAX;
     $(f).setCustomValidity(over > 0 ? `Shorten this by ${over} ${over === 1 ? 'character' : 'characters'}. The limit is ${MAX}.` : '');
@@ -49,6 +59,9 @@ function edit(name) {
   for (const f of ['name', 'about', 'style']) $(f).value = editing?.[f] || '';
   $('remove').hidden = !editing;
   status('');
+  redraw();
+}
+function redraw() {
   preview();
   drawList();
 }
@@ -86,7 +99,7 @@ $('form').onsubmit = async (e) => {
   if (old && !sameText(old, editing) && !confirm(`Your ${old.name} role was changed in another window. Replace that version with this one?`)) return;
   role.color = old ? old.color : nextColor(roles);
   role.aka = old ? formerNames(old.aka || [], old.name).filter((n) => n !== role.name) : [];
-  const changes = { roles: old ? roles.map((r) => (r === old ? role : r)) : [...roles, role], ...(old && await relabel(old.name, role.name)) };
+  const changes = { roles: withCommands(rolesWith(role)), ...(old && await relabel(old.name, role.name)) };
   if (!roles.length || (old && active === old.name)) changes.active = role.name;
   if (!await save(changes)) return;
   edit(role.name);
@@ -106,12 +119,18 @@ $('remove').onclick = async () => {
 
 $('fade').onchange = () => store.set({ fade: $('fade').checked });
 
-$('export').onclick = () => {
+function download(name, type, content) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ roles }, null, 2)], { type: 'application/json' }));
-  a.download = 'role-divided-roles.json';
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('export').onclick = () => download('role-divided-roles.json', 'application/json', JSON.stringify({ roles }, null, 2));
+$('get-skill').onclick = () => {
+  const role = saved();
+  if (!role || !sameText(role, formRole())) return status('Save this role first, then download it.', true);
+  download(`${role.skill}-skill.zip`, 'application/zip', skillZip(role));
 };
 
 // Reads the roles in an exported file, leaving out anything that isn't one
@@ -128,6 +147,7 @@ function rolesIn(text) {
     style: fit(raw?.style),
     color: raw?.color,
     aka: (Array.isArray(raw?.aka) ? raw.aka : []).map((n) => cleanName(words(n))).filter(Boolean),
+    skill: words(raw?.skill).match(/^(?=.{1,64}$)[a-z0-9]+(-[a-z0-9]+)*$/)?.[0],
   }));
   return { incoming: all.filter((role, i) => role.name && all.findIndex((r) => same(r.name, role.name)) === i), shortened };
 }
@@ -171,15 +191,18 @@ $('file').onchange = async () => {
   let nowActive = roles.length ? active : added[0].name;
   for (const [role, mine] of replace ? changed : []) {
     const aka = formerNames(mine.aka || [], role.aka, mine.name).filter((n) => n !== role.name);
-    next[next.indexOf(mine)] = { ...role, color: mine.color, aka };
+    next[next.indexOf(mine)] = { ...role, color: mine.color, aka, skill: role.name === mine.name ? mine.skill : undefined };
     if (active === mine.name) nowActive = role.name;
     Object.assign(labels, await relabel(mine.name, role.name));
   }
-  for (const role of added) next.push({ ...role, color: COLORS.includes(role.color) ? role.color : nextColor(next) });
+  for (const role of added) {
+    const skill = next.some((r) => r.skill === role.skill) ? undefined : role.skill;
+    next.push({ ...role, color: COLORS.includes(role.color) ? role.color : nextColor(next), skill });
+  }
 
   const typed = unsaved(); // keep what you are still writing in the form
-  if (!await save({ roles: next, active: nowActive, ...labels })) return;
-  if (typed) drawList();
+  if (!await save({ roles: withCommands(next), active: nowActive, ...labels })) return;
+  if (typed) redraw();
   else edit((saved() || roles.find((r) => r.name === active) || roles[0]).name);
   status([
     added.length && `Added ${added.length}.`,
@@ -192,7 +215,7 @@ $('file').onchange = async () => {
 window.onbeforeunload = (e) => { if (unsaved()) e.preventDefault(); };
 
 store.get(null).then((all) => {
-  roles = all.roles || [];
+  roles = withCommands(all.roles || []);
   active = all.active || null;
   $('fade').checked = all.fade === true;
   edit(active || roles[0]?.name);
@@ -205,8 +228,8 @@ chrome.storage.onChanged.addListener((changes) => {
   if (changes.fade) $('fade').checked = changes.fade.newValue === true;
   if (!changes.roles) return;
   const typed = unsaved();
-  roles = changes.roles.newValue || [];
+  roles = withCommands(changes.roles.newValue || []);
   const now = saved();
-  if (typed || !editing || (now && sameText(now, editing))) drawList();
+  if (typed || !editing || (now && sameText(now, editing))) redraw();
   else edit((now || roles[0])?.name); // you hadn't typed anything, so show the newer version
 });

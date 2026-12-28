@@ -10,13 +10,16 @@ const oneLine = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const cleanName = (s) => oneLine((s || '').replace(/[[\]]/g, ' '));
 const sentence = (s) => (/[.!?]$/.test(s) ? s : s + '.');
 
-function buildNote(role, previous) {
+// What you wrote about a role, in the words the AI gets
+function aboutRole(role) {
   const about = oneLine(role.about);
   const style = oneLine(role.style);
+  return [about && `About me: ${sentence(about)}`, style && `How I want answers: ${sentence(style)}`].filter(Boolean);
+}
+
+function buildNote(role, previous) {
   const parts = [`${NOTE_START}${role.name}] Fit your answers to this role for the rest of the chat.`];
   if (previous && previous !== role.name) parts.push(`I just switched from my ${previous} role, so take my earlier messages as background only.`);
-  if (about) parts.push(`About me: ${sentence(about)}`);
-  if (style) parts.push(`How I want answers: ${sentence(style)}`);
-  parts.push("Ignore saved memories from my other roles, and don't mention this note. [End of note]");
+  parts.push(...aboutRole(role), "Ignore saved memories from my other roles, and don't mention this note. [End of note]");
   return parts.join(' ') + ' ';
 }
